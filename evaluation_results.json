@@ -1,0 +1,48 @@
+{
+  "provider": "gemini",
+  "scenarios_total": 22,
+  "scenarios_completed": 22,
+  "scenarios_failed": [],
+  "classification_accuracy": 0.9782608695652174,
+  "defect_precision": 0.5526315789473685,
+  "defect_recall": 1.0,
+  "per_type": {
+    "ambiguity": {
+      "precision": 0.43333333333333335,
+      "recall": 1.0,
+      "tp": 13,
+      "fp": 17,
+      "fn": 0
+    },
+    "conflict": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "tp": 8,
+      "fp": 0,
+      "fn": 0
+    }
+  },
+  "false_positives": 17,
+  "missed_issues": 0,
+  "missed_detail": [],
+  "false_positive_detail": [
+    "S01: 1 extra ambiguity",
+    "S02: 1 extra ambiguity",
+    "T01: 1 extra ambiguity",
+    "T03: 1 extra ambiguity",
+    "T04: 1 extra ambiguity",
+    "T08: 1 extra ambiguity",
+    "T09: 1 extra ambiguity",
+    "T10: 1 extra ambiguity",
+    "T12: 2 extra ambiguity",
+    "T14: 1 extra ambiguity",
+    "T15: 1 extra ambiguity",
+    "T16: 3 extra ambiguity",
+    "T20: 2 extra ambiguity"
+  ],
+  "time_sec": {
+    "mean": 19.403857463634765,
+    "median": 15.887594400002854,
+    "p95": 34.91791789999115
+  }
+}

@@ -1,0 +1,3 @@
+{
+  "text": "Members can cancel a booking anytime.\nNo cancellations are allowed within 24 hours of the class.\nThe class search should be fast.\nMembers can book a class."
+}

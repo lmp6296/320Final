@@ -1,0 +1,278 @@
+[
+  {
+    "id": "T01",
+    "input": "Members can cancel a booking anytime.\nNo cancellations are allowed within 24 hours of the class.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "anytime vs no cancellations within 24h"
+      }
+    ]
+  },
+  {
+    "id": "T02",
+    "input": "The class search should be fast.\nMembers can book a class.",
+    "expected_categories": [
+      "non-functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "fast"
+      }
+    ]
+  },
+  {
+    "id": "T03",
+    "input": "Members can search classes by date.\nMembers can book an available class.\nThe system must show the class schedule within 2 seconds.",
+    "expected_categories": [
+      "functional",
+      "functional",
+      "non-functional"
+    ],
+    "seeded_defects": []
+  },
+  {
+    "id": "T04",
+    "input": "Each class has a maximum capacity of 20 members.\nMembers can always book any class, even when it is full.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "capacity limit vs booking when full"
+      }
+    ]
+  },
+  {
+    "id": "T05",
+    "input": "The booking page must be easy to use.\nThe app should have a user-friendly interface.",
+    "expected_categories": [
+      "non-functional",
+      "non-functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "easy to use"
+      },
+      {
+        "type": "ambiguity",
+        "evidence": "user-friendly"
+      }
+    ]
+  },
+  {
+    "id": "T06",
+    "input": "Classes are held only on weekdays.\nThe yoga class runs every Saturday at 9 AM.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "weekdays only vs Saturday class"
+      }
+    ]
+  },
+  {
+    "id": "T07",
+    "input": "Members receive a reminder before class.\nMembers can book a class.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "reminder timing and channel unspecified"
+      }
+    ]
+  },
+  {
+    "id": "T08",
+    "input": "Members can cancel a booking up to 24 hours before the class.\nCancelled spots become available to other members.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": []
+  },
+  {
+    "id": "T09",
+    "input": "Members can cancel anytime.\nCancellations are not allowed within 12 hours of the class.\nThe system should respond quickly.",
+    "expected_categories": [
+      "functional",
+      "functional",
+      "non-functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "anytime vs not within 12h"
+      },
+      {
+        "type": "ambiguity",
+        "evidence": "quickly"
+      }
+    ]
+  },
+  {
+    "id": "T10",
+    "input": "Members must log in with a password before booking.\nPasswords must be stored encrypted.",
+    "expected_categories": [
+      "functional",
+      "non-functional"
+    ],
+    "seeded_defects": []
+  },
+  {
+    "id": "T11",
+    "input": "If a class is full, members can join a waitlist.\nMembers on the waitlist are notified soon after a spot opens.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "soon"
+      }
+    ]
+  },
+  {
+    "id": "T12",
+    "input": "Instructors can create a class with a name, time, and capacity.\nMembers can view the instructor of each class.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": []
+  },
+  {
+    "id": "T13",
+    "input": "Booking a class is free for all members.\nMembers must pay $15 to book a class.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "free vs $15"
+      }
+    ]
+  },
+  {
+    "id": "T14",
+    "input": "Members can filter classes by type, level, etc.\nSome classes may have limits on attendance.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "etc"
+      },
+      {
+        "type": "ambiguity",
+        "evidence": "some classes"
+      }
+    ]
+  },
+  {
+    "id": "T15",
+    "input": "The system must be available 99.9% of the time.\nMembers can book a class.",
+    "expected_categories": [
+      "non-functional",
+      "functional"
+    ],
+    "seeded_defects": []
+  },
+  {
+    "id": "T16",
+    "input": "Cancel anytime without penalty.\nLate cancellations within 24 hours are not allowed.\nMembers can view their booking history.",
+    "expected_categories": [
+      "functional",
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "anytime vs late cancellations not allowed"
+      }
+    ]
+  },
+  {
+    "id": "T17",
+    "input": "Members under 18 need appropriate approval to book.\nMembers can book up to 3 classes per day.",
+    "expected_categories": [
+      "functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "appropriate approval"
+      }
+    ]
+  },
+  {
+    "id": "T18",
+    "input": "The system must support at least 500 concurrent users.\nAll member data must be encrypted in transit.",
+    "expected_categories": [
+      "non-functional",
+      "non-functional"
+    ],
+    "seeded_defects": []
+  },
+  {
+    "id": "T19",
+    "input": "Members can book a class.\nThe system should be reliable.\nMembers can see how many spots are left.",
+    "expected_categories": [
+      "functional",
+      "non-functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "ambiguity",
+        "evidence": "reliable"
+      }
+    ]
+  },
+  {
+    "id": "T20",
+    "input": "Members can cancel anytime.\nNo cancellations within 24 hours.\nThe search must be fast and easy.\nMembers get notified soon when a class changes.",
+    "expected_categories": [
+      "functional",
+      "functional",
+      "non-functional",
+      "functional"
+    ],
+    "seeded_defects": [
+      {
+        "type": "conflict",
+        "evidence": "anytime vs no cancellations within 24h"
+      },
+      {
+        "type": "ambiguity",
+        "evidence": "fast and easy"
+      },
+      {
+        "type": "ambiguity",
+        "evidence": "soon"
+      }
+    ]
+  }
+]

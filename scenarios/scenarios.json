@@ -1,0 +1,12 @@
+[
+  {
+    "id": "S01",
+    "input": "Members can cancel a booking anytime. No cancellations are allowed within 24 hours of the class.",
+    "seeded_defects": [{"type": "conflict", "evidence": "cancel anytime vs no cancellations within 24 hours"}]
+  },
+  {
+    "id": "S02",
+    "input": "The class search should be fast. Members can book a class.",
+    "seeded_defects": [{"type": "ambiguity", "evidence": "fast"}]
+  }
+]
