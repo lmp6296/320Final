@@ -1,9 +1,11 @@
 """Controller layer: checks input, calls the orchestrator, reports errors honestly."""
+import json
 import logging
 import secrets
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from app import config
 from app.llm import LLMError
@@ -26,7 +28,11 @@ def get_repo():
 
 def require_reviewer(x_api_key: str | None = Header(default=None, alias="X-API-Key")):
     """QA-SE-01: only holders of the reviewer key may approve or request changes."""
-    ok = x_api_key is not None and secrets.compare_digest(x_api_key.encode(), config.api_key().encode())
+    configured_key = config.api_key()
+    if not configured_key:
+        log.error("Reviewer API key is not configured")
+        raise HTTPException(503, "Review actions are unavailable until REVIEWER_API_KEY is configured.")
+    ok = x_api_key is not None and secrets.compare_digest(x_api_key.encode(), configured_key.encode())
     if not ok:
         log.warning("Rejected unauthorized review action")
         raise HTTPException(401, "Missing or invalid X-API-Key. Review actions are restricted.")
@@ -56,6 +62,7 @@ def _serialize(inp, history: bool = False):
     return {
         "input_id": inp.id, "source_id": inp.source_id,
         "submitted_at": inp.submitted_at.isoformat() if inp.submitted_at else None,
+        "hosted_llm_opt_in": inp.hosted_llm_opt_in,
         "revision": max((r.revision for r in reqs), default=1),
         "requirements": [_req(r) for r in reqs],
     }
@@ -65,8 +72,12 @@ def _serialize(inp, history: bool = False):
 def submit(req: SubmitRequest, repo: Repository = Depends(get_repo)):
     if not req.text.strip():
         raise HTTPException(400, "Stakeholder input is empty. Please describe the desired behavior.")
+    if config.hosted_llm_requires_opt_in() and not req.allow_external_llm:
+        raise HTTPException(403, "Hosted LLM processing requires allow_external_llm=true.")
     try:
-        inp = workflow.analyze(req.text, req.source_id, repo)
+        inp = workflow.analyze(req.text, req.source_id, repo, req.allow_external_llm)
+    except workflow.ExternalLLMConsentRequired as e:
+        raise HTTPException(403, str(e))
     except LLMError as e:
         raise HTTPException(502, f"Analysis agent failed: {e}")
     except PersistenceError as e:
@@ -91,7 +102,10 @@ def history(input_id: int, repo: Repository = Depends(get_repo)):
     _load(repo, input_id)
     try:
         return [{"reviewer": a.reviewer, "decision": a.decision, "revision": a.revision,
-                 "notes": a.notes, "timestamp": a.timestamp.isoformat()}
+                 "notes": a.notes, "timestamp": a.timestamp.isoformat(),
+                 "revised_text": a.revised_text,
+                 "acknowledged_findings": json.loads(a.acknowledged_findings or "[]"),
+                 "hosted_llm_opt_in": a.hosted_llm_opt_in}
                 for a in repo.list_approvals(input_id)]
     except PersistenceError as e:
         raise HTTPException(500, str(e))
@@ -103,8 +117,12 @@ def approve(input_id: int, body: ReviewRequest, repo: Repository = Depends(get_r
     failed = [r.id for r in Repository.current(inp) if r.status == "failed"]
     if failed:
         raise HTTPException(409, f"Validation failed for requirement(s) {failed}. Request revisions instead.")
+    open_findings = [f.id for r in Repository.current(inp) for f in r.findings
+                     if f.status == "requires_review"]
+    if open_findings and not body.acknowledge_findings:
+        raise HTTPException(409, "Unresolved findings require explicit reviewer acknowledgment.")
     try:
-        repo.record_decision(inp, body.reviewer, "approved", body.notes)
+        repo.record_decision(inp, body.reviewer, "approved", body.notes, open_findings)
     except PersistenceError as e:
         raise HTTPException(500, f"Approval was NOT saved: {e}")
     return _serialize(inp)
@@ -115,9 +133,14 @@ def revise(input_id: int, body: ReviseRequest, repo: Repository = Depends(get_re
     inp = _load(repo, input_id)
     try:
         if body.revised_text and body.revised_text.strip():
-            workflow.revise(inp, body.revised_text, body.reviewer, body.notes, repo)
+            if config.hosted_llm_requires_opt_in() and not body.allow_external_llm:
+                raise HTTPException(403, "Hosted LLM processing requires allow_external_llm=true.")
+            workflow.revise(inp, body.revised_text, body.reviewer, body.notes, repo,
+                           body.allow_external_llm)
         else:  # change request only; the revised text can be sent later
             repo.record_decision(inp, body.reviewer, "changes_requested", body.notes)
+    except workflow.ExternalLLMConsentRequired as e:
+        raise HTTPException(403, str(e))
     except LLMError as e:
         raise HTTPException(502, f"Re-analysis failed; nothing was changed: {e}")
     except PersistenceError as e:
@@ -136,3 +159,8 @@ def package(input_id: int, repo: Repository = Depends(get_repo)):
     except PersistenceError as e:
         raise HTTPException(500, str(e))
     return PlainTextResponse(build_markdown(inp, reqs, approvals), media_type="text/markdown")
+
+
+@router.get("/", response_class=FileResponse)
+def reviewer_ui():
+    return FileResponse(Path(__file__).parents[1] / "static" / "index.html", media_type="text/html")

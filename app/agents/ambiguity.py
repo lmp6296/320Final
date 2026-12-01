@@ -18,6 +18,8 @@ SYSTEM = (
 _VAGUE = re.compile(r"\b(fast|quick|quickly|easy|easily|user-friendly|simple|soon|flexible|"
                     r"appropriate|reasonable|large|many|few|some|etc|as needed|efficient|"
                     r"good|nice|reliable)\b", re.I)
+_COMMUNICATION = re.compile(r"\b(reminder|remind|notify|notified|notification)\b", re.I)
+_CHANNEL = re.compile(r"\b(email|text|sms|push|in[- ]app|notification center)\b", re.I)
 
 
 @register_mock(AmbiguityOutput)
@@ -32,6 +34,15 @@ def _mock(user: str) -> dict:
                 "explanation": f"'{w}' is not measurable.",
                 "clarification_question": f"What exact, testable target should replace '{w}'?",
             })
+        else:
+            communication = _COMMUNICATION.search(t)
+            if communication and not _CHANNEL.search(t):
+                word = communication.group(0)
+                out.append({
+                    "index": i, "phrase": word,
+                    "explanation": "The delivery channel for this communication is not specified.",
+                    "clarification_question": "Which delivery channel should the system use?",
+                })
     return {"findings": out}
 
 

@@ -1,4 +1,5 @@
-"""Evaluation: python -m scripts.evaluate [file_or_folder ...]   (default: scenarios/*.json)
+"""Evaluation: python -m scripts.evaluate [--allow-external-llm] [file_or_folder ...]
+   (default: scenarios/*.json)
 
 Scenario format: {"id", "input" (one requirement per line), "expected_categories": [...] (optional,
 one per line), "seeded_defects": [{"type": "ambiguity"|"conflict", "evidence": "..."}]}
@@ -35,7 +36,9 @@ def pct(x):
 
 
 def main():
-    scenarios = load(sys.argv[1:])
+    args = sys.argv[1:]
+    allow_external_llm = "--allow-external-llm" in args
+    scenarios = load([arg for arg in args if arg != "--allow-external-llm"])
     init_db()
     tp, fp, fn = Counter(), Counter(), Counter()
     cls_ok = cls_total = 0
@@ -45,8 +48,8 @@ def main():
         session = get_session()
         start = time.perf_counter()
         try:
-            inp = workflow.analyze(sc["input"], "eval", Repository(session))
-        except (LLMError, PersistenceError) as e:
+            inp = workflow.analyze(sc["input"], "eval", Repository(session), allow_external_llm)
+        except (LLMError, PersistenceError, workflow.ExternalLLMConsentRequired) as e:
             errors.append((sc["id"], str(e)[:120]))
             session.close()
             continue

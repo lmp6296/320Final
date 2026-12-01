@@ -4,6 +4,9 @@ import os
 def llm_provider() -> str:
     return os.getenv("LLM_PROVIDER", "mock")  # mock | ollama | gemini
 
+def hosted_llm_requires_opt_in() -> bool:
+    return llm_provider() == "gemini"
+
 def database_url() -> str:
     return os.getenv("DATABASE_URL", "sqlite:///./reqassist.db")
 
@@ -21,5 +24,5 @@ def gemini_model() -> str:
     return os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 def api_key() -> str:
-    """Used later to protect the approve endpoint (QA-SE-01)."""
-    return os.getenv("REVIEWER_API_KEY", "dev-reviewer-key")
+    """Reviewer actions remain unavailable until an API key is configured."""
+    return os.getenv("REVIEWER_API_KEY", "")

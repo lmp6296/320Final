@@ -19,6 +19,7 @@ class RequirementInput(Base):
     raw_text: Mapped[str] = mapped_column(Text)
     source_id: Mapped[str] = mapped_column(String(100), default="developer")
     submitted_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    hosted_llm_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     requirements: Mapped[list["RequirementRecord"]] = relationship(back_populates="input")
 
 
@@ -63,4 +64,7 @@ class ApprovalRecord(Base):
     decision: Mapped[str] = mapped_column(String(30))  # approved / changes_requested
     revision: Mapped[int] = mapped_column(Integer, default=1)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    revised_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    acknowledged_findings: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hosted_llm_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
     timestamp: Mapped[datetime] = mapped_column(DateTime, default=_now)

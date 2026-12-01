@@ -1,6 +1,8 @@
 """Repository boundary: agents and controllers never touch tables directly.
 Any DB failure raises PersistenceError so we never report a false success."""
-from sqlalchemy import create_engine, select
+import json
+
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
@@ -22,6 +24,21 @@ def init_db():
     _engine = create_engine(config.database_url(), connect_args={"check_same_thread": False})
     _Session = sessionmaker(_engine, expire_on_commit=False)
     Base.metadata.create_all(_engine)
+    with _engine.begin() as connection:
+        input_columns = {column["name"] for column in inspect(_engine).get_columns("requirement_input")}
+        if "hosted_llm_opt_in" not in input_columns:
+            connection.execute(text(
+                "ALTER TABLE requirement_input ADD COLUMN hosted_llm_opt_in BOOLEAN NOT NULL DEFAULT 0"
+            ))
+        approval_columns = {column["name"] for column in inspect(_engine).get_columns("approval_record")}
+        if "revised_text" not in approval_columns:
+            connection.execute(text("ALTER TABLE approval_record ADD COLUMN revised_text TEXT"))
+        if "acknowledged_findings" not in approval_columns:
+            connection.execute(text("ALTER TABLE approval_record ADD COLUMN acknowledged_findings TEXT"))
+        if "hosted_llm_opt_in" not in approval_columns:
+            connection.execute(text(
+                "ALTER TABLE approval_record ADD COLUMN hosted_llm_opt_in BOOLEAN NOT NULL DEFAULT 0"
+            ))
     from app.validation.service import DEFAULT_RULES
     with _Session() as s:
         if s.scalar(select(ValidationRule).limit(1)) is None:
@@ -59,9 +76,11 @@ class Repository:
         except SQLAlchemyError as e:
             raise PersistenceError(f"Could not load rules: {e}") from e
 
-    def save_analysis(self, raw_text: str, source_id: str, rows: list[dict]):
+    def save_analysis(self, raw_text: str, source_id: str, rows: list[dict],
+                      hosted_llm_opt_in: bool = False):
         try:
-            inp = RequirementInput(raw_text=raw_text, source_id=source_id)
+            inp = RequirementInput(raw_text=raw_text, source_id=source_id,
+                                    hosted_llm_opt_in=hosted_llm_opt_in)
             for row in rows:
                 inp.requirements.append(_make_record(row, 1))
             self.s.add(inp)
@@ -88,7 +107,8 @@ class Repository:
         except SQLAlchemyError as e:
             raise PersistenceError(f"Could not read approvals: {e}") from e
 
-    def record_decision(self, inp, reviewer: str, decision: str, notes: str | None):
+    def record_decision(self, inp, reviewer: str, decision: str, notes: str | None,
+                        acknowledged_findings: list[int] | None = None):
         """Approve (marks current requirements approved) or log a change request (no status change)."""
         try:
             cur = self.current(inp)
@@ -97,13 +117,15 @@ class Repository:
                 for r in cur:
                     r.status = "approved"
             self.s.add(ApprovalRecord(input_id=inp.id, reviewer=reviewer, decision=decision,
-                                      revision=rev, notes=notes))
+                                      revision=rev, notes=notes,
+                                      acknowledged_findings=json.dumps(acknowledged_findings or [])))
             self.s.commit()
         except SQLAlchemyError as e:
             self.s.rollback()
             raise PersistenceError(f"Could not save decision: {e}") from e
 
-    def add_revision(self, inp, rows: list[dict], reviewer: str, notes: str | None):
+    def add_revision(self, inp, rows: list[dict], reviewer: str, notes: str | None,
+                     revised_text: str, hosted_llm_opt_in: bool = False):
         """One transaction: log the change request, supersede old records (kept for history),
         add the re-analyzed records as revision n+1."""
         try:
@@ -112,7 +134,9 @@ class Repository:
             for r in cur:
                 r.status = "superseded"
             self.s.add(ApprovalRecord(input_id=inp.id, reviewer=reviewer, decision="changes_requested",
-                                      revision=old_rev, notes=notes))
+                                      revision=old_rev, notes=notes,
+                                      revised_text=revised_text,
+                                      hosted_llm_opt_in=hosted_llm_opt_in))
             for row in rows:
                 inp.requirements.append(_make_record(row, old_rev + 1))
             self.s.commit()

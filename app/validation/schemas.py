@@ -56,6 +56,7 @@ class ConflictOutput(BaseModel):
 class SubmitRequest(BaseModel):
     text: str
     source_id: str = "developer"
+    allow_external_llm: bool = False
 
 
 class SemanticFinding(BaseModel):
@@ -71,9 +72,11 @@ class SemanticOutput(BaseModel):
 class ReviewRequest(BaseModel):
     reviewer: str = Field(min_length=1)
     notes: str | None = None
+    acknowledge_findings: bool = False
 
 
 class ReviseRequest(BaseModel):
     reviewer: str = Field(min_length=1)
     notes: str | None = None
     revised_text: str | None = None  # if given, analysis is rerun as a new revision
+    allow_external_llm: bool = False

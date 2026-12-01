@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Requirements Engineering Assistant</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #172033; background: #f3f5f8; }
+    body { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+    h1, h2 { line-height: 1.2; }
+    section, article { background: white; border: 1px solid #d6dbe4; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    label { display: block; font-weight: 600; margin: .8rem 0 .25rem; }
+    input, textarea, button { font: inherit; }
+    input[type="text"], input[type="password"], textarea { box-sizing: border-box; width: 100%; padding: .6rem; border: 1px solid #9aa5b5; border-radius: 4px; }
+    textarea { min-height: 8rem; }
+    .inline { display: flex; align-items: center; gap: .5rem; font-weight: 400; }
+    .inline input { width: auto; }
+    button { margin: .75rem .5rem .25rem 0; padding: .55rem .9rem; border: 0; border-radius: 4px; color: white; background: #164e8a; cursor: pointer; }
+    button:disabled { background: #778398; cursor: wait; }
+    .muted { color: #526078; }
+    .error { color: #9e2020; white-space: pre-wrap; }
+    .finding { border-left: 4px solid #bf7a00; padding-left: .75rem; margin: .5rem 0; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f5f8; padding: 1rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Requirements Engineering Assistant</h1>
+  <p class="muted">Submit stakeholder input, review analysis findings, and record an approval or revision.</p>
+
+  <section>
+    <h2>Analyze stakeholder input</h2>
+    <label for="source">Source ID</label>
+    <input id="source" type="text" value="developer">
+    <label for="stakeholder-input">Stakeholder input</label>
+    <textarea id="stakeholder-input" required></textarea>
+    <label class="inline"><input id="external-opt-in" type="checkbox">
+      I explicitly consent to sending this text to a hosted LLM provider, if configured.</label>
+    <button id="submit">Analyze requirements</button>
+  </section>
+
+  <p id="message" role="status" aria-live="polite"></p>
+  <section id="review" hidden>
+    <h2>Review</h2>
+    <p id="summary" class="muted"></p>
+    <div id="requirements"></div>
+    <label for="reviewer">Reviewer name</label>
+    <input id="reviewer" type="text" autocomplete="name">
+    <label for="notes">Review notes</label>
+    <textarea id="notes" rows="3"></textarea>
+    <label id="ack-wrap" class="inline" hidden>
+      <input id="acknowledge" type="checkbox">
+      I reviewed and acknowledge the unresolved findings listed above.
+    </label>
+    <button id="approve">Approve</button>
+    <h2>Request a revision</h2>
+    <label for="revised-text">Revised stakeholder input</label>
+    <textarea id="revised-text"></textarea>
+    <button id="revise">Re-analyze revision</button>
+    <h2>Review history</h2>
+    <div id="history" class="muted"></div>
+    <button id="package-button">Load approved package</button>
+    <pre id="package" hidden></pre>
+  </section>
+
+  <script>
+    let activeInputId = null;
+    const byId = id => document.getElementById(id);
+    const externalOptIn = () => byId("external-opt-in").checked;
+
+    function setMessage(message, isError) {
+      const target = byId("message");
+      target.textContent = message;
+      target.className = isError ? "error" : "muted";
+    }
+
+    async function request(url, options) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        let detail = response.statusText;
+        try {
+          const body = await response.json();
+          detail = body.detail || detail;
+        } catch (_) {}
+        throw new Error(detail);
+      }
+      return response;
+    }
+
+    function addText(parent, tag, text, className) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      if (className) node.className = className;
+      parent.appendChild(node);
+      return node;
+    }
+
+    function render(data) {
+      activeInputId = data.input_id;
+      byId("review").hidden = false;
+      byId("summary").textContent = `Input ${data.input_id}, revision ${data.revision}`;
+      byId("requirements").replaceChildren();
+      let openFindings = 0;
+      for (const requirement of data.requirements) {
+        const card = document.createElement("article");
+        addText(card, "h3", requirement.text);
+        addText(card, "p", `Status: ${requirement.status} | Category: ${requirement.category || "unassigned"}`);
+        if (requirement.acceptance_criteria) addText(card, "p", `Acceptance criteria: ${requirement.acceptance_criteria}`);
+        for (const finding of requirement.findings) {
+          addText(card, "p", `${finding.kind} (${finding.severity}): ${finding.evidence}`, "finding");
+          if (finding.status === "requires_review") openFindings += 1;
+        }
+        byId("requirements").appendChild(card);
+      }
+      byId("ack-wrap").hidden = openFindings === 0;
+      byId("acknowledge").checked = false;
+      byId("package").hidden = true;
+      refreshHistory();
+    }
+
+    async function refreshHistory() {
+      if (!activeInputId) return;
+      try {
+        const response = await request(`/requirements/${activeInputId}/history`);
+        const entries = await response.json();
+        byId("history").replaceChildren();
+        if (!entries.length) addText(byId("history"), "p", "No review decisions recorded.");
+        for (const entry of entries) {
+          const ack = entry.acknowledged_findings.length
+            ? `; acknowledged findings ${entry.acknowledged_findings.join(", ")}`
+            : "";
+          addText(byId("history"), "p",
+            `${entry.decision} by ${entry.reviewer}, revision ${entry.revision}${ack}${entry.notes ? ` — ${entry.notes}` : ""}`);
+          if (entry.revised_text) addText(byId("history"), "pre", entry.revised_text);
+        }
+      } catch (error) {
+        setMessage(error.message, true);
+      }
+    }
+
+    byId("submit").addEventListener("click", async () => {
+      const button = byId("submit");
+      button.disabled = true;
+      try {
+        const response = await request("/requirements", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: byId("stakeholder-input").value,
+            source_id: byId("source").value || "developer",
+            allow_external_llm: externalOptIn()
+          })
+        });
+        const data = await response.json();
+        render(data);
+        byId("revised-text").value = byId("stakeholder-input").value;
+        setMessage("Analysis complete.", false);
+      } catch (error) {
+        setMessage(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    byId("approve").addEventListener("click", async () => {
+      try {
+        const response = await request(`/requirements/${activeInputId}/approve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-API-Key": byId("reviewer-key").value },
+          body: JSON.stringify({
+            reviewer: byId("reviewer").value,
+            notes: byId("notes").value || null,
+            acknowledge_findings: byId("acknowledge").checked
+          })
+        });
+        render(await response.json());
+        setMessage("Approval recorded.", false);
+      } catch (error) {
+        setMessage(error.message, true);
+      }
+    });
+
+    byId("revise").addEventListener("click", async () => {
+      try {
+        const response = await request(`/requirements/${activeInputId}/revise`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-API-Key": byId("reviewer-key").value },
+          body: JSON.stringify({
+            reviewer: byId("reviewer").value,
+            notes: byId("notes").value || null,
+            revised_text: byId("revised-text").value,
+            allow_external_llm: externalOptIn()
+          })
+        });
+        const data = await response.json();
+        render(data);
+        byId("stakeholder-input").value = byId("revised-text").value;
+        setMessage("Revision analyzed and recorded.", false);
+      } catch (error) {
+        setMessage(error.message, true);
+      }
+    });
+
+    byId("package-button").addEventListener("click", async () => {
+      try {
+        const response = await request(`/requirements/${activeInputId}/package`);
+        byId("package").textContent = await response.text();
+        byId("package").hidden = false;
+      } catch (error) {
+        setMessage(error.message, true);
+      }
+    });
+  </script>
+
+  <section>
+    <h2>Reviewer authentication</h2>
+    <label for="reviewer-key">Reviewer API key</label>
+    <input id="reviewer-key" type="password" autocomplete="off">
+    <p class="muted">The key is used only for review requests and is not saved by this page.</p>
+  </section>
+</body>
+</html>

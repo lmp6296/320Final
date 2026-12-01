@@ -57,3 +57,31 @@ def test_db_failure_is_not_reported_as_success(monkeypatch):
     def bad(*a, **k): raise PersistenceError("disk full")
     monkeypatch.setattr(Repository, "save_analysis", bad)
     assert client.post("/requirements", json={"text": TEXT}).status_code == 500
+
+
+def test_analysis_handles_one_hundred_requirements():
+    text = "\n".join(f"Members can book class {i}." for i in range(100))
+    response = client.post("/requirements", json={"text": text})
+    assert response.status_code == 201
+    assert len(response.json()["requirements"]) == 100
+
+
+def test_mock_agents_detect_representative_non_cancellation_conflicts():
+    text = (
+        "Each class has a maximum capacity of 20 members.\n"
+        "Members can always book any class, even when it is full.\n"
+        "Classes are held only on weekdays.\n"
+        "The yoga class runs every Saturday at 9 AM.\n"
+        "Booking a class is free for all members.\n"
+        "Members must pay $15 to book a class."
+    )
+    result = client.post("/requirements", json={"text": text})
+    assert result.status_code == 201
+    findings = result.json()["requirements"]
+    assert sum(f["kind"] == "conflict" for r in findings for f in r["findings"]) == 6
+
+
+def test_ambiguity_agent_flags_unspecified_reminder_channel():
+    result = client.post("/requirements", json={"text": "Members receive a reminder before class."})
+    assert result.status_code == 201
+    assert "ambiguity" in {f["kind"] for f in result.json()["requirements"][0]["findings"]}

@@ -1,13 +1,20 @@
 """Orchestrator: plain Python workflow. Agents run in order; results are merged into rows,
 validated, then saved. Indices from agents are checked against the real requirement list, so a
 hallucinated index is dropped instead of corrupting data. (Optional later: wrap in LangGraph.)"""
+from app import config
 from app.agents import acceptance, ambiguity, analyst, classification, conflict
 from app.llm import LLMError
 from app.repository.repo import Repository
 from app.validation import service
 
 
-def build_rows(raw_text: str, repo: Repository) -> list[dict]:
+class ExternalLLMConsentRequired(Exception):
+    pass
+
+
+def build_rows(raw_text: str, repo: Repository, allow_external_llm: bool = False) -> list[dict]:
+    if config.hosted_llm_requires_opt_in() and not allow_external_llm:
+        raise ExternalLLMConsentRequired("Hosted LLM processing requires explicit consent.")
     extracted = analyst.run(raw_text)
     texts = [r.text for r in extracted.requirements]
     if not texts:
@@ -50,13 +57,14 @@ def build_rows(raw_text: str, repo: Repository) -> list[dict]:
     return rows
 
 
-def analyze(raw_text: str, source_id: str, repo: Repository):
-    rows = build_rows(raw_text, repo)
-    return repo.save_analysis(raw_text, source_id, rows)
+def analyze(raw_text: str, source_id: str, repo: Repository, hosted_llm_opt_in: bool = False):
+    rows = build_rows(raw_text, repo, hosted_llm_opt_in)
+    return repo.save_analysis(raw_text, source_id, rows, hosted_llm_opt_in)
 
 
-def revise(inp, revised_text: str, reviewer: str, notes: str | None, repo: Repository):
+def revise(inp, revised_text: str, reviewer: str, notes: str | None, repo: Repository,
+           hosted_llm_opt_in: bool = False):
     """Rerun the full analysis + validation on revised text. Nothing is changed if it fails."""
-    rows = build_rows(revised_text, repo)
-    repo.add_revision(inp, rows, reviewer, notes)
+    rows = build_rows(revised_text, repo, hosted_llm_opt_in)
+    repo.add_revision(inp, rows, reviewer, notes, revised_text, hosted_llm_opt_in)
     return inp
