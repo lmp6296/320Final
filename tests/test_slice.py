@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+import pytest
 
 from app.main import app
 from app.llm import LLMError
@@ -85,3 +86,115 @@ def test_ambiguity_agent_flags_unspecified_reminder_channel():
     result = client.post("/requirements", json={"text": "Members receive a reminder before class."})
     assert result.status_code == 201
     assert "ambiguity" in {f["kind"] for f in result.json()["requirements"][0]["findings"]}
+
+
+@pytest.mark.parametrize("phrase", [
+    "many", "few", "several", "numerous", "multiple", "various", "much", "little",
+    "enough", "sufficient", "adequate", "minimal", "maximum", "minimum", "substantial",
+    "significant", "considerable", "extensive", "limited", "large", "small", "high", "low",
+    "reasonable", "appropriate", "acceptable", "excessive", "relatively", "mostly", "nearly",
+    "almost", "approximately", "about", "roughly", "at least", "at most", "up to",
+    "as many as", "a number of", "a variety of", "a range of", "as well",
+])
+def test_ambiguity_agent_flags_vague_quantity_phrases(phrase):
+    from app.agents.ambiguity import _mock
+    from app.agents.common import numbered
+
+    findings = _mock(numbered([f"The system supports {phrase} appointments."]))["findings"]
+    assert any(f["phrase"].lower() == phrase.lower() for f in findings)
+
+
+def test_ambiguity_agent_accepts_explicit_numeric_limits():
+    from app.agents.ambiguity import _mock
+    from app.agents.common import numbered
+
+    for requirement in (
+        "The system supports a maximum of 10 appointments.",
+        "The system supports a minimum of 2 appointments.",
+        "The system supports at least 3 appointments.",
+        "The system supports at most 5 appointments.",
+        "The system supports up to 8 appointments.",
+    ):
+        assert _mock(numbered([requirement]))["findings"] == []
+
+
+def test_full_prompt_detects_cancellation_conflict():
+    prompt = (
+        "I want the website to be really really secure. It should have some colors. "
+        "It also should allow people to cancel their bookings 24 hours in advance to their appointment. "
+        "It also should never allow people to cancel their bookings."
+    )
+    result = client.post("/requirements", json={"text": prompt})
+    assert result.status_code == 201
+    requirements = result.json()["requirements"]
+    assert any("ambiguity" in _kinds(requirement) and "secure" in requirement["text"].lower()
+               for requirement in requirements)
+    assert any("ambiguity" in _kinds(requirement) and "some" in requirement["text"].lower()
+               for requirement in requirements)
+    cancellation_findings = [
+        finding
+        for requirement in requirements
+        if "cancel" in requirement["text"].lower()
+        for finding in requirement["findings"]
+        if finding["kind"] == "conflict"
+    ]
+    assert cancellation_findings
+
+
+def test_conflict_agent_detects_contradictory_clauses_in_one_requirement():
+    result = client.post("/requirements", json={
+        "text": "Members can cancel 24 hours before class, but the system should never allow cancellations."
+    })
+    assert result.status_code == 201
+    requirement = result.json()["requirements"][0]
+    assert any(f["kind"] == "conflict" for f in requirement["findings"])
+
+
+def test_conflict_agent_does_not_flag_compatible_cancellation_window():
+    result = client.post("/requirements", json={
+        "text": (
+            "Members may cancel a booking at least 24 hours before class starts.\n"
+            "Members cannot cancel a booking within 24 hours of class."
+        )
+    })
+    assert result.status_code == 201
+    assert not any(
+        finding["kind"] == "conflict"
+        for requirement in result.json()["requirements"]
+        for finding in requirement["findings"]
+    )
+
+
+def test_conflict_agent_detects_incompatible_weekly_class_counts():
+    prompt = (
+        "I want there to be a variety of colors on the website. "
+        "You should be able to log in with 2 factor authentication. "
+        "You should be able to schedule 5 classes a week. "
+        "The website should have many pages. "
+        "You should not be able to schedule more than 2 classes a week."
+    )
+    result = client.post("/requirements", json={"text": prompt})
+    assert result.status_code == 201
+    requirements = result.json()["requirements"]
+    conflict_requirements = [
+        requirement["text"]
+        for requirement in requirements
+        if any(finding["kind"] == "conflict" for finding in requirement["findings"])
+    ]
+    assert any("5 classes a week" in text for text in conflict_requirements)
+    assert any("more than 2 classes a week" in text for text in conflict_requirements)
+
+
+def test_conflict_agent_does_not_flag_compatible_weekly_class_limits():
+    result = client.post("/requirements", json={
+        "text": (
+            "Members can schedule up to 5 classes per week.\n"
+            "Members cannot schedule more than 2 classes per week."
+        )
+    })
+    assert result.status_code == 201
+    assert not any(
+        finding["kind"] == "conflict"
+        for requirement in result.json()["requirements"]
+        for finding in requirement["findings"]
+    )

@@ -45,7 +45,7 @@ class AcceptanceOutput(BaseModel):
 
 
 class ConflictFinding(BaseModel):
-    indices: list[int] = Field(min_length=2)
+    indices: list[int] = Field(min_length=1)
     explanation: str
 
 

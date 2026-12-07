@@ -20,6 +20,9 @@
     .muted { color: #526078; }
     .error { color: #9e2020; white-space: pre-wrap; }
     .finding { border-left: 4px solid #bf7a00; padding-left: .75rem; margin: .5rem 0; }
+    .issue-group { border-top: 1px solid #d6dbe4; padding-top: .5rem; }
+    .issue { border-left: 4px solid #bf7a00; padding: .5rem .75rem; margin: .5rem 0; background: #f8f9fb; }
+    .suggestion { color: #164e8a; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f5f8; padding: 1rem; }
     [hidden] { display: none !important; }
   </style>
@@ -43,6 +46,11 @@
   <section id="review" hidden>
     <h2>Review</h2>
     <p id="summary" class="muted"></p>
+    <section id="issues-panel">
+      <h3>Detected flaws and suggested changes</h3>
+      <p class="muted">Suggestions are prompts for stakeholder review, not automatic changes. Missing details can only be identified against the submitted text.</p>
+      <div id="issues"></div>
+    </section>
     <div id="requirements"></div>
     <label for="reviewer">Reviewer name</label>
     <input id="reviewer" type="text" autocomplete="name">
@@ -95,22 +103,100 @@
       return node;
     }
 
+    function issueGroup(finding) {
+      const evidence = (finding.evidence || "").toLowerCase();
+      if (finding.kind === "ambiguity") return "Ambiguous";
+      if (finding.kind === "conflict") return "Conflicting";
+      if (finding.kind === "missing" || evidence.includes("no functional/non-functional category")
+          || evidence.includes("no acceptance criteria")) {
+        return "Missing details";
+      }
+      return "Incomplete";
+    }
+
+    function suggestedChange(finding) {
+      const evidence = finding.evidence || "";
+      const group = issueGroup(finding);
+      if (finding.kind === "ambiguity") {
+        const phrase = evidence.match(/'([^']+)'/);
+        const question = evidence.match(/Question:\s*(.+)$/);
+        return question
+          ? `Clarify "${phrase ? phrase[1] : "this wording"}": ${question[1]}`
+          : "Replace vague wording with a specific, measurable, testable target confirmed by the stakeholder.";
+      }
+      if (finding.kind === "conflict") {
+        return "Ask the stakeholder which rule takes precedence, then revise the conflicting requirements so they are consistent.";
+      }
+      if (group === "Missing details" && evidence.toLowerCase().includes("category")) {
+        return "Confirm whether this is a functional or non-functional requirement and record the rationale.";
+      }
+      if (evidence.toLowerCase().includes("acceptance criteria")) {
+        return "Add testable acceptance criteria stating the precondition, trigger, and observable expected result.";
+      }
+      if (evidence.toLowerCase().includes("duplicate")) {
+        return "Remove the duplicate or combine it with the earlier requirement without losing distinct behavior.";
+      }
+      if (finding.kind === "classification_uncertain") {
+        return "Confirm whether this describes system behavior or a quality constraint, then update its classification.";
+      }
+      if (finding.kind === "semantic") {
+        return "Revise the requirement to address the concern while preserving the stakeholder's intent; confirm any added detail with them.";
+      }
+      return "Clarify the missing detail with the stakeholder, then rewrite this as one specific, testable requirement.";
+    }
+
     function render(data) {
       activeInputId = data.input_id;
       byId("review").hidden = false;
       byId("summary").textContent = `Input ${data.input_id}, revision ${data.revision}`;
       byId("requirements").replaceChildren();
+      byId("issues").replaceChildren();
       let openFindings = 0;
+      const issues = [];
       for (const requirement of data.requirements) {
         const card = document.createElement("article");
         addText(card, "h3", requirement.text);
         addText(card, "p", `Status: ${requirement.status} | Category: ${requirement.category || "unassigned"}`);
         if (requirement.acceptance_criteria) addText(card, "p", `Acceptance criteria: ${requirement.acceptance_criteria}`);
         for (const finding of requirement.findings) {
-          addText(card, "p", `${finding.kind} (${finding.severity}): ${finding.evidence}`, "finding");
+          issues.push({ requirement, finding });
           if (finding.status === "requires_review") openFindings += 1;
         }
+        if (!requirement.acceptance_criteria) {
+          const alreadyReported = requirement.findings.some(f =>
+            (f.evidence || "").toLowerCase().includes("acceptance criteria")
+          );
+          if (!alreadyReported) {
+            issues.push({
+              requirement,
+              finding: {
+                kind: "incomplete",
+                severity: "medium",
+                evidence: "No acceptance criteria were generated for this requirement."
+              }
+            });
+          }
+        }
         byId("requirements").appendChild(card);
+      }
+      const groups = ["Ambiguous", "Incomplete", "Conflicting", "Missing details"];
+      for (const group of groups) {
+        const matches = issues.filter(({ finding }) => issueGroup(finding) === group);
+        const section = document.createElement("section");
+        section.className = "issue-group";
+        addText(section, "h4", `${group} (${matches.length})`);
+        if (!matches.length) {
+          addText(section, "p", "No issues detected in this category.", "muted");
+        }
+        for (const { requirement, finding } of matches) {
+          const item = document.createElement("article");
+          item.className = "issue";
+          addText(item, "strong", requirement.text);
+          addText(item, "p", `${finding.kind} (${finding.severity}): ${finding.evidence || "Potential issue detected."}`);
+          addText(item, "p", `Suggested change: ${suggestedChange(finding)}`, "suggestion");
+          section.appendChild(item);
+        }
+        byId("issues").appendChild(section);
       }
       byId("ack-wrap").hidden = openFindings === 0;
       byId("acknowledge").checked = false;

@@ -103,6 +103,9 @@ def test_external_llm_opt_in_is_recorded_for_submission_and_revision():
 def test_reviewer_ui_is_available():
     response = client.get("/")
     assert response.status_code == 200 and "Analyze stakeholder input" in response.text
+    for label in ("Detected flaws and suggested changes", "Ambiguous", "Incomplete",
+                  "Conflicting", "Missing details", "Suggested change:"):
+        assert label in response.text
 
 
 def test_init_db_migrates_existing_database(tmp_path, monkeypatch):

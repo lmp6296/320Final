@@ -40,7 +40,13 @@ def build_rows(raw_text: str, repo: Repository, allow_external_llm: bool = False
             })
 
     for f in conflict.run(texts).findings:
-        idx = [i for i in f.indices if valid(i)]
+        idx = list(dict.fromkeys(i for i in f.indices if valid(i)))
+        if len(idx) == 1:
+            i = idx[0]
+            rows[i - 1]["findings"].append({
+                "kind": "conflict", "severity": "high", "status": "requires_review",
+                "evidence": f"Conflicting clauses within requirement #{i}: {f.explanation}",
+            })
         if len(idx) >= 2:
             others = ", ".join(f"#{i}" for i in idx)
             for i in idx:
